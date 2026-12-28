@@ -1,4 +1,5 @@
 import { escapeHtml, isSafeUrl, renderMarkdown, stripMarkdown } from './markdown.js';
+import { createLiveSocketController } from './live-socket.js';
 import {
   clearLocalDraft,
   clearToken,
@@ -50,6 +51,8 @@ const state = {
   pendingConfirmAction: null,
 };
 
+let liveSocket = null;
+
 const els = {
   sidebar: document.getElementById('sidebar'),
   sidebarBackdrop: document.getElementById('sidebar-backdrop'),
@@ -77,6 +80,9 @@ const els = {
   bannerSyncBtn: document.getElementById('banner-sync-btn'),
   bannerDiscardBtn: document.getElementById('banner-discard-btn'),
 
+  vaultWorkspace: document.getElementById('vault-workspace'),
+  socketWorkspace: document.getElementById('socket-workspace'),
+
   viewHeading: document.getElementById('view-heading'),
   resultCount: document.getElementById('result-count'),
   activeFilters: document.getElementById('active-filters'),
@@ -90,6 +96,7 @@ const els = {
   detailDialog: document.getElementById('detail-dialog'),
   detailTypeBadge: document.getElementById('detail-type-badge'),
   detailPinBadge: document.getElementById('detail-pin-badge'),
+  detailRelayBtn: document.getElementById('detail-relay-btn'),
   detailPinBtn: document.getElementById('detail-pin-btn'),
   detailEditBtn: document.getElementById('detail-edit-btn'),
   detailDeleteBtn: document.getElementById('detail-delete-btn'),
@@ -167,9 +174,42 @@ function toggleTheme() {
   localStorage.setItem(THEME_KEY, next);
 }
 
+async function saveRelayMessageToVault(msg) {
+  const rawText = String(msg.text || '').trim();
+  const safeHref = isSafeUrl(msg.url) ? msg.url.trim() : isSafeUrl(rawText) ? rawText : '';
+  const isPureLink = Boolean(safeHref && rawText === safeHref && !msg.title);
+  const firstLine = rawText.split('\n')[0].trim().slice(0, 48);
+  const title = msg.title || (isPureLink ? safeHref : firstLine || '实时传话筒消息');
+  const now = new Date().toISOString();
+
+  const item = normalizeItem({
+    id: generateId(),
+    type: safeHref ? 'link' : 'note',
+    title,
+    summary: `来自实时传话筒（${msg.sender || '设备'}）`,
+    url: safeHref,
+    content: isPureLink ? '' : rawText,
+    fields: [],
+    tags: ['实时传话筒'],
+    pinned: false,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  state.vault.items.unshift(item);
+  await persistVault(`vault: 收藏传话筒消息「${item.title}」`);
+}
+
 async function init() {
   initTheme();
   applyLayoutButtons();
+  liveSocket = createLiveSocketController({
+    onSaveToVault: saveRelayMessageToVault,
+    onToast: showToast,
+    onConnectionChange: (connected) => {
+      els.detailRelayBtn.hidden = !connected;
+    },
+  });
   bindEvents();
   updateSyncUi();
   await loadInitialData();
@@ -294,10 +334,15 @@ function updateSyncUi() {
    ========================================================= */
 
 function renderAll() {
+  const isSocketView = state.activeView === 'socket';
+  els.vaultWorkspace.hidden = isSocketView;
+  els.socketWorkspace.hidden = !isSocketView;
   updateSyncUi();
   renderCounts();
   renderTags();
-  renderItems();
+  if (!isSocketView) {
+    renderItems();
+  }
 }
 
 function renderCounts() {
@@ -956,6 +1001,7 @@ function bindEvents() {
     if (!pill) return;
     const tag = pill.dataset.tag;
     state.activeTag = state.activeTag === tag ? null : tag;
+    if (state.activeView === 'socket') state.activeView = 'all';
     closeSidebarMobile();
     renderAll();
   });
@@ -980,6 +1026,11 @@ function bindEvents() {
   // Search, sort, layout
   els.searchInput.addEventListener('input', () => {
     state.searchQuery = els.searchInput.value;
+    if (state.activeView === 'socket' && state.searchQuery.trim()) {
+      state.activeView = 'all';
+      renderAll();
+      return;
+    }
     renderItems();
   });
 
@@ -1036,6 +1087,11 @@ function bindEvents() {
   });
 
   // Detail actions
+  els.detailRelayBtn.addEventListener('click', () => {
+    const item = state.vault.items.find((it) => it.id === state.viewingItemId);
+    if (item && liveSocket) liveSocket.sendVaultItem(item);
+  });
+
   els.detailPinBtn.addEventListener('click', () => {
     if (state.viewingItemId) togglePinItem(state.viewingItemId);
   });
