@@ -1,6 +1,6 @@
-# My Vault · 个人资料库
+# My Vault · 个人资料库 & 实时传话筒
 
-一个部署在 **GitHub Pages** 上、以仓库 [`data/vault.json`](./data/vault.json) 作为数据存储的个人综合资料库网页应用。
+一个部署在 **GitHub Pages** 上、以仓库 [`data/vault.json`](./data/vault.json) 作为数据存储的个人综合资料库网页应用，内置 **实时传话筒（Live Socket）** 与 WebSocket 协议调试台。
 
 - **在线访问地址**：https://2736141747.github.io/my-vault/
 - **技术栈**：纯原生 HTML5 / CSS3 / ES Modules（零构建依赖，推送即发布）
@@ -8,10 +8,12 @@
 ## 功能特性
 
 - **三类资料统一管理**：支持 Markdown 笔记文档、网址书签、以及自定义键值对的结构化条目（支持一键复制字段值）。
-- **即时检索与组织**：支持全文搜索（标题、正文、网址、标签、结构化字段）、按类型筛选、按标签筛选、置顶收藏、排序及卡片/列表双视图切换。
-- **网页内直接保存到 GitHub**：在页面左下角配置仅授权本仓库的 Fine-grained Personal Access Token 后，每次新增、编辑、置顶、删除都会自动提交更新到 `data/vault.json`。
-- **本地暂存与导入导出**：未配置 Token 时修改会暂存在浏览器本地，并支持随时导出 JSON / CSV 备份或导入合并数据。
-- **浅色 / 深色主题与移动端适配**：默认跟随系统主题并支持手动切换。
+- **实时传话筒 · Live Socket**：
+  - **本机多标签通道**：基于 `BroadcastChannel`，无需服务器，在同一浏览器打开两个页面即可即时互传体验。
+  - **WebSocket 跨设备互联**：连接自定义 `wss://` 或本地 `ws://` 中继房间，支持在线端数显示、心跳延迟测速与原始报文调试视图。
+  - **与资料库打通**：收到的文字、网址或代码可**一键存入 My Vault 资料库**；资料库条目也可一键发送到实时传话筒。
+- **自带零依赖 WebSocket 服务端**：仓库 [`server/`](./server/README.md) 提供了纯 Node.js（无需 `npm install`）房间中继脚本 [`server/relay.mjs`](./server/relay.mjs) 及 Cloudflare Workers 模板 [`server/cloudflare-worker.js`](./server/cloudflare-worker.js)。
+- **网页内同步到 GitHub & 导入导出**：可选配置 Fine-grained Personal Access Token 直接提交回 `data/vault.json`，或使用本地暂存与 JSON / CSV 备份导入导出。
 
 ## 开启网页内同步到 GitHub
 

@@ -95,6 +95,16 @@
               <span class="nav-count" data-count="record">0</span>
             </button>
           </li>
+          <li class="nav-divider" aria-hidden="true"></li>
+          <li>
+            <button class="nav-item" type="button" data-view="socket">
+              <span class="nav-item-label">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
+                实时传话筒
+              </span>
+              <span id="socket-nav-badge" class="nav-badge">离线</span>
+            </button>
+          </li>
         </ul>
       </nav>
 
@@ -166,26 +176,106 @@
         </div>
       </div>
 
-      <section class="content-header" aria-label="当前视图概览">
-        <div class="content-header-title">
-          <h1 id="view-heading">全部资料</h1>
-          <span id="result-count" class="result-count">0 条</span>
-        </div>
-        <div id="active-filters" class="active-filters" hidden></div>
-      </section>
+      <div id="vault-workspace">
+        <section class="content-header" aria-label="当前视图概览">
+          <div class="content-header-title">
+            <h1 id="view-heading">全部资料</h1>
+            <span id="result-count" class="result-count">0 条</span>
+          </div>
+          <div id="active-filters" class="active-filters" hidden></div>
+        </section>
 
-      <section id="items-container" class="items-grid" aria-live="polite" aria-label="资料列表"></section>
+        <section id="items-container" class="items-grid" aria-live="polite" aria-label="资料列表"></section>
 
-      <section id="empty-state" class="empty-state" hidden>
-        <div class="empty-state-icon" aria-hidden="true">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+        <section id="empty-state" class="empty-state" hidden>
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+          </div>
+          <h2 id="empty-title">还没有符合条件的资料</h2>
+          <p id="empty-desc">点击下方按钮创建一条笔记、书签或结构化数据条目。</p>
+          <div class="empty-actions">
+            <button id="empty-create-btn" class="btn btn-primary" type="button">新建资料</button>
+            <button id="empty-reset-btn" class="btn btn-secondary" type="button" hidden>重置筛选</button>
+          </div>
+        </section>
+      </div>
+
+      <section id="socket-workspace" class="socket-workspace" aria-label="实时传话筒与 WebSocket 调试台" hidden>
+        <div class="content-header">
+          <div class="content-header-title">
+            <h2 class="socket-heading">实时传话筒</h2>
+            <span class="result-count">Live Socket · 实时互传与协议调试</span>
+          </div>
+          <div class="segmented-control socket-tabs" role="group" aria-label="传话筒视图">
+            <button id="socket-tab-feed" class="segmented-tab is-active" type="button" aria-pressed="true">传话筒流</button>
+            <button id="socket-tab-frames" class="segmented-tab" type="button" aria-pressed="false">原始报文</button>
+          </div>
         </div>
-        <h2 id="empty-title">还没有符合条件的资料</h2>
-        <p id="empty-desc">点击下方按钮创建一条笔记、书签或结构化数据条目。</p>
-        <div class="empty-actions">
-          <button id="empty-create-btn" class="btn btn-primary" type="button">新建资料</button>
-          <button id="empty-reset-btn" class="btn btn-secondary" type="button" hidden>重置筛选</button>
+
+        <div class="socket-conn-card">
+          <div class="socket-conn-grid">
+            <div class="form-field">
+              <label class="form-label" for="socket-transport">传输通道</label>
+              <select id="socket-transport" class="select-input socket-select">
+                <option value="local">本机多标签（免服务器）</option>
+                <option value="websocket">WebSocket 跨设备服务</option>
+              </select>
+            </div>
+
+            <div id="socket-url-wrap" class="form-field socket-url-field" hidden>
+              <label class="form-label" for="socket-url">WebSocket 地址</label>
+              <input id="socket-url" class="text-input" type="url" placeholder="wss://your-relay.example.com 或 ws://127.0.0.1:8787" />
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="socket-room">房间口令</label>
+              <input id="socket-room" class="text-input" type="text" maxlength="48" placeholder="my-room" />
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="socket-nickname">设备昵称</label>
+              <input id="socket-nickname" class="text-input" type="text" maxlength="32" placeholder="我的电脑" />
+            </div>
+          </div>
+
+          <div class="socket-conn-bar">
+            <div class="socket-telemetry">
+              <span id="socket-status-dot" class="sync-dot is-readonly" aria-hidden="true"></span>
+              <span id="socket-status-text" class="socket-status-text">未连接</span>
+              <span class="socket-sep" aria-hidden="true">·</span>
+              <span id="socket-peer-text" class="socket-metric">—</span>
+              <span class="socket-sep" aria-hidden="true">·</span>
+              <span id="socket-latency-text" class="socket-metric">—</span>
+            </div>
+
+            <div class="socket-conn-actions">
+              <button id="socket-ping-btn" class="btn btn-ghost btn-sm" type="button" disabled>测速 Ping</button>
+              <button id="socket-clear-btn" class="btn btn-ghost btn-sm" type="button">清空记录</button>
+              <button id="socket-connect-btn" class="btn btn-primary btn-sm" type="button">连接通道</button>
+            </div>
+          </div>
+
+          <p id="socket-mode-hint" class="socket-mode-hint"></p>
         </div>
+
+        <div id="socket-feed-panel" class="socket-stream-card">
+          <div id="socket-messages" class="socket-messages" aria-live="polite"></div>
+        </div>
+
+        <div id="socket-frames-panel" class="socket-stream-card" hidden>
+          <div id="socket-frames-log" class="socket-frames-log" aria-live="polite"></div>
+        </div>
+
+        <form id="socket-composer-form" class="socket-composer" novalidate>
+          <textarea id="socket-input" class="textarea-input socket-textarea" rows="3" placeholder="输入文字、链接或代码片段… 按 Enter 发送，Shift+Enter 换行"></textarea>
+          <div class="socket-composer-footer">
+            <label id="socket-raw-wrap" class="checkbox-toggle" hidden>
+              <input id="socket-raw-mode" type="checkbox" />
+              <span>发送原始帧（不包装 JSON 信封）</span>
+            </label>
+            <button id="socket-send-btn" class="btn btn-primary btn-sm" type="submit" disabled>发送消息</button>
+          </div>
+        </form>
       </section>
     </main>
   </div>
@@ -198,6 +288,7 @@
         <span id="detail-pin-badge" class="pin-badge" hidden>已置顶</span>
       </div>
       <div class="modal-header-actions">
+        <button id="detail-relay-btn" class="btn btn-ghost btn-sm" type="button" hidden>发到传话筒</button>
         <button id="detail-pin-btn" class="btn btn-ghost btn-sm" type="button">置顶</button>
         <button id="detail-edit-btn" class="btn btn-secondary btn-sm" type="button">编辑</button>
         <button id="detail-delete-btn" class="btn btn-danger-ghost btn-sm" type="button">删除</button>
