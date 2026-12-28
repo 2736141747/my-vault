@@ -233,9 +233,9 @@ export function createLiveSocketController({
       els.navBadge.className = 'nav-badge';
     }
 
-    els.peerText.textContent = state.connected ? `在线 ${Math.max(1, state.peerCount)} 端` : '—';
+    els.peerText.textContent = state.connected ? `在线 ${Math.max(1, state.peerCount)} 端` : '0 端';
     els.latencyText.textContent =
-      state.connected && state.latencyMs !== null ? `${state.latencyMs} ms` : '—';
+      state.connected && state.latencyMs !== null ? `${state.latencyMs} ms` : '待测速';
     els.pingBtn.disabled = !state.connected;
     els.sendBtn.disabled = !state.connected;
     els.transportSelect.disabled = state.connected || state.connecting;
