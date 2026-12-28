@@ -217,8 +217,9 @@
             <div class="form-field">
               <label class="form-label" for="socket-transport">传输通道</label>
               <select id="socket-transport" class="select-input socket-select">
-                <option value="local">本机多标签（免服务器）</option>
-                <option value="websocket">WebSocket 跨设备服务</option>
+                <option value="cloud">云端公共中继（跨设备互通）</option>
+                <option value="websocket">自建 WebSocket 服务</option>
+                <option value="local">本机多标签（同浏览器）</option>
               </select>
             </div>
 
@@ -249,8 +250,9 @@
             </div>
 
             <div class="socket-conn-actions">
-              <button id="socket-ping-btn" class="btn btn-ghost btn-sm" type="button" disabled>测速 Ping</button>
-              <button id="socket-clear-btn" class="btn btn-ghost btn-sm" type="button">清空记录</button>
+              <button id="socket-share-btn" class="btn btn-secondary btn-sm" type="button">复制邀请链接</button>
+              <button id="socket-ping-btn" class="btn btn-ghost btn-sm" type="button" disabled>测速</button>
+              <button id="socket-clear-btn" class="btn btn-ghost btn-sm" type="button">清空</button>
               <button id="socket-connect-btn" class="btn btn-primary btn-sm" type="button">连接通道</button>
             </div>
           </div>

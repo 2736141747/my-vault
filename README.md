@@ -9,8 +9,9 @@
 
 - **三类资料统一管理**：支持 Markdown 笔记文档、网址书签、以及自定义键值对的结构化条目（支持一键复制字段值）。
 - **实时传话筒 · Live Socket**：
-  - **本机多标签通道**：基于 `BroadcastChannel`，无需服务器，在同一浏览器打开两个页面即可即时互传体验。
-  - **WebSocket 跨设备互联**：连接自定义 `wss://` 或本地 `ws://` 中继房间，支持在线端数显示、心跳延迟测速与原始报文调试视图。
+  - **云端公共中继（默认，跨设备即开即用）**：基于加密 WebSocket（MQTT over WSS，内置 EMQX / HiveMQ 自动切换），消息按房间口令进行浏览器端 AES-GCM 端到端加密；支持一键复制房间邀请链接，发给好友打开即自动入房互通。
+  - **自建 WebSocket 服务**：可切换连接自己部署的 `wss://` 或本地 `ws://` 房间中继服务，支持在线端数、心跳测速与原始报文调试视图。
+  - **本机多标签模式**：基于 `BroadcastChannel`，适合同一浏览器内快速测试。
   - **与资料库打通**：收到的文字、网址或代码可**一键存入 My Vault 资料库**；资料库条目也可一键发送到实时传话筒。
 - **自带零依赖 WebSocket 服务端**：仓库 [`server/`](./server/README.md) 提供了纯 Node.js（无需 `npm install`）房间中继脚本 [`server/relay.mjs`](./server/relay.mjs) 及 Cloudflare Workers 模板 [`server/cloudflare-worker.js`](./server/cloudflare-worker.js)。
 - **网页内同步到 GitHub & 导入导出**：可选配置 Fine-grained Personal Access Token 直接提交回 `data/vault.json`，或使用本地暂存与 JSON / CSV 备份导入导出。

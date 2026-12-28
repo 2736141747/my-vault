@@ -1,38 +1,61 @@
 import { escapeHtml, isSafeUrl } from './markdown.js';
 import { generateId } from './github-sync.js';
+import { createRoomCipher, MqttWsClient, PUBLIC_MQTT_BROKERS } from './mqtt-ws.js';
 
-const SOCKET_CFG_KEY = 'my_vault_socket_cfg_v1';
+const SOCKET_CFG_KEY = 'my_vault_socket_cfg_v2';
+
+function readUrlParams() {
+  if (typeof window === 'undefined') return {};
+  const params = new URLSearchParams(window.location.search);
+  return {
+    room: (params.get('room') || '').trim().slice(0, 48),
+    ws: (params.get('ws') || '').trim(),
+    broker: (params.get('broker') || '').trim(),
+    hasSocketHash: window.location.hash === '#socket',
+  };
+}
 
 function defaultSocketConfig() {
-  const isLocal =
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
   return {
-    transport: isLocal ? 'websocket' : 'local',
-    url: isLocal ? 'ws://127.0.0.1:8787' : '',
+    transport: 'cloud',
+    url: '',
     room: 'my-room',
-    nickname: isLocal ? '本机设备' : `设备-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+    nickname: `用户-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
   };
 }
 
 function loadSocketConfig() {
   const fallback = defaultSocketConfig();
+  let cfg = fallback;
   try {
     const raw = localStorage.getItem(SOCKET_CFG_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return {
-      transport: parsed.transport === 'websocket' ? 'websocket' : 'local',
-      url: typeof parsed.url === 'string' ? parsed.url.trim() : fallback.url,
-      room: typeof parsed.room === 'string' && parsed.room.trim() ? parsed.room.trim() : fallback.room,
-      nickname:
-        typeof parsed.nickname === 'string' && parsed.nickname.trim()
-          ? parsed.nickname.trim()
-          : fallback.nickname,
-    };
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const validTransports = new Set(['cloud', 'websocket', 'local']);
+      cfg = {
+        transport: validTransports.has(parsed.transport) ? parsed.transport : fallback.transport,
+        url: typeof parsed.url === 'string' ? parsed.url.trim() : fallback.url,
+        room: typeof parsed.room === 'string' && parsed.room.trim() ? parsed.room.trim() : fallback.room,
+        nickname:
+          typeof parsed.nickname === 'string' && parsed.nickname.trim()
+            ? parsed.nickname.trim()
+            : fallback.nickname,
+      };
+    }
   } catch {
-    return fallback;
+    cfg = fallback;
   }
+
+  const urlParams = readUrlParams();
+  if (urlParams.room) {
+    cfg.room = urlParams.room;
+    cfg.transport = urlParams.ws ? 'websocket' : 'cloud';
+  }
+  if (urlParams.ws) {
+    cfg.url = urlParams.ws;
+    cfg.transport = 'websocket';
+  }
+  return cfg;
 }
 
 function saveSocketConfig(cfg) {
@@ -43,7 +66,20 @@ function saveSocketConfig(cfg) {
   }
 }
 
-export function createLiveSocketController({ onSaveToVault, onToast, onConnectionChange }) {
+export function shouldAutoOpenSocketView() {
+  const params = readUrlParams();
+  return Boolean(params.hasSocketHash || params.room);
+}
+
+export function createLiveSocketController({
+  repoNamespace = '2736141747/my-vault',
+  onSaveToVault,
+  onToast,
+  onConnectionChange,
+  isSocketViewActive,
+}) {
+  const urlParams = readUrlParams();
+
   const state = {
     config: loadSocketConfig(),
     connected: false,
@@ -51,13 +87,18 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     clientId: generateId().slice(0, 8),
     peerCount: 0,
     latencyMs: null,
+    activeNodeLabel: '',
+    encrypted: false,
     activeTab: 'feed', // 'feed' | 'frames'
     messages: [],
     frames: [],
+    seenMsgIds: new Set(),
     ws: null,
+    mqtt: null,
+    cipher: null,
     bc: null,
     heartbeatTimer: null,
-    localPeers: new Map(),
+    peers: new Map(),
   };
 
   const els = {
@@ -67,6 +108,7 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     urlInput: document.getElementById('socket-url'),
     roomInput: document.getElementById('socket-room'),
     nickInput: document.getElementById('socket-nickname'),
+    shareBtn: document.getElementById('socket-share-btn'),
     connectBtn: document.getElementById('socket-connect-btn'),
     pingBtn: document.getElementById('socket-ping-btn'),
     clearBtn: document.getElementById('socket-clear-btn'),
@@ -89,8 +131,9 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
   };
 
   function syncConfigFromInputs() {
+    const t = els.transportSelect.value;
     state.config = {
-      transport: els.transportSelect.value === 'websocket' ? 'websocket' : 'local',
+      transport: t === 'websocket' || t === 'local' ? t : 'cloud',
       url: els.urlInput.value.trim(),
       room: els.roomInput.value.trim() || 'my-room',
       nickname: els.nickInput.value.trim() || '访客',
@@ -107,11 +150,18 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
   }
 
   function syncTransportUi() {
-    const isWs = els.transportSelect.value === 'websocket';
-    els.urlWrap.hidden = !isWs;
-    els.hintBanner.innerHTML = isWs
-      ? '使用标准 WebSocket 协议连接远端或本地中继服务（HTTPS 页面请使用 <code>wss://</code>；本地开发可用 <code>ws://127.0.0.1:8787</code>，仓库 <code>server/relay.mjs</code> 可零依赖直接启动）。'
-      : '本机多标签通道基于浏览器 <code>BroadcastChannel</code>，无需服务器——在同一浏览器打开两个本网页并连接相同房间号，即可毫秒级实时互传并测试「一键存入资料库」。';
+    const mode = els.transportSelect.value;
+    els.urlWrap.hidden = mode !== 'websocket';
+    if (mode === 'cloud') {
+      els.hintBanner.innerHTML =
+        '跨设备即开即用：通过加密 WebSocket 公共中继（EMQX / HiveMQ 自动切换）连接，<strong>消息按房间口令进行浏览器端 AES-GCM 端到端加密</strong>。点击「复制邀请链接」发给别人，打开即可直接互通。';
+    } else if (mode === 'websocket') {
+      els.hintBanner.innerHTML =
+        '连接你自己部署的 WebSocket 服务端（HTTPS 页面请使用 <code>wss://</code>；本地开发可用 <code>ws://127.0.0.1:8787</code>，仓库 <code>server/relay.mjs</code> 可零依赖直接启动）。';
+    } else {
+      els.hintBanner.innerHTML =
+        '本机多标签模式基于浏览器 <code>BroadcastChannel</code>，仅在同一台设备的同一个浏览器标签页之间互通。';
+    }
   }
 
   function recordFrame(direction, payload) {
@@ -129,27 +179,49 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
   }
 
   function pushFeedMessage(msg) {
+    if (msg.id && msg.type === 'message') {
+      if (state.seenMsgIds.has(msg.id)) return;
+      state.seenMsgIds.add(msg.id);
+      if (state.seenMsgIds.size > 300) {
+        const first = state.seenMsgIds.values().next().value;
+        state.seenMsgIds.delete(first);
+      }
+    }
+
     state.messages.push(msg);
     if (state.messages.length > 150) {
       state.messages.shift();
     }
     renderMessages();
+
+    if (
+      msg.type === 'message' &&
+      !msg.isMine &&
+      typeof isSocketViewActive === 'function' &&
+      !isSocketViewActive()
+    ) {
+      onToast(`收到来自 ${msg.sender || '好友'} 的实时消息`);
+    }
   }
 
   function updateStatusUi() {
     els.statusDot.className = 'sync-dot';
     if (state.connecting) {
       els.statusDot.classList.add('is-syncing');
-      els.statusText.textContent = '正在连接…';
+      els.statusText.textContent = '正在连接云端中继…';
       els.connectBtn.textContent = '取消连接';
       els.navBadge.textContent = '连接中';
       els.navBadge.className = 'nav-badge is-connecting';
     } else if (state.connected) {
       els.statusDot.classList.add('is-synced');
-      els.statusText.textContent =
-        state.config.transport === 'websocket'
-          ? `已连接 · 房间「${state.config.room}」`
-          : `本机通道已开启 · 房间「${state.config.room}」`;
+      if (state.config.transport === 'cloud') {
+        const lockLabel = state.encrypted ? ' · 端到端加密' : '';
+        els.statusText.textContent = `已连接「${state.config.room}」(${state.activeNodeLabel}${lockLabel})`;
+      } else if (state.config.transport === 'websocket') {
+        els.statusText.textContent = `已连接自建服务 · 房间「${state.config.room}」`;
+      } else {
+        els.statusText.textContent = `本机多标签已开启 · 房间「${state.config.room}」`;
+      }
       els.connectBtn.textContent = '断开连接';
       els.navBadge.textContent = state.peerCount > 0 ? `在线 ${state.peerCount}` : '在线';
       els.navBadge.className = 'nav-badge is-online';
@@ -179,8 +251,8 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
   function renderMessages() {
     if (state.messages.length === 0) {
       els.messagesList.innerHTML = `<div class="socket-empty">
-        <p class="socket-empty-title">暂无实时消息</p>
-        <p class="socket-empty-desc">点击上方「连接通道」后，即可实时发送文字、网址或代码片段；收到的内容支持一键复制或直接存入 My Vault 资料库。</p>
+        <p class="socket-empty-title">准备就绪，随时跨设备实时互传</p>
+        <p class="socket-empty-desc">点击「连接通道」，再把「复制邀请链接」发给另一台设备或好友，输入相同房间口令即可实时互看消息，并支持一键存入 My Vault。</p>
       </div>`;
       return;
     }
@@ -218,7 +290,8 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
 
   function renderFrames() {
     if (state.frames.length === 0) {
-      els.framesList.innerHTML = '<div class="socket-empty"><p class="socket-empty-desc">连接通道后，所有收发的原始协议帧将实时记录在这里。</p></div>';
+      els.framesList.innerHTML =
+        '<div class="socket-empty"><p class="socket-empty-desc">连接通道后，所有收发的原始协议帧将实时记录在这里。</p></div>';
       return;
     }
 
@@ -281,6 +354,55 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
       return;
     }
 
+    if (parsed.type === 'hello') {
+      if (parsed.senderId && parsed.senderId !== state.clientId) {
+        const isNew = !state.peers.has(parsed.senderId);
+        state.peers.set(parsed.senderId, parsed.sender || '访客');
+        state.peerCount = state.peers.size;
+        updateStatusUi();
+        if (isNew) {
+          pushFeedMessage({
+            id: generateId(),
+            type: 'system',
+            text: `${parsed.sender || '另一台设备'} 加入了房间`,
+            ts: parsed.ts || new Date().toISOString(),
+          });
+        }
+        publishCloudEvent({
+          type: 'ack',
+          senderId: state.clientId,
+          sender: state.config.nickname,
+          targetId: parsed.senderId,
+          ts: new Date().toISOString(),
+        });
+      }
+      return;
+    }
+
+    if (parsed.type === 'ack') {
+      if (parsed.senderId && parsed.senderId !== state.clientId) {
+        state.peers.set(parsed.senderId, parsed.sender || '访客');
+        state.peerCount = state.peers.size;
+        updateStatusUi();
+      }
+      return;
+    }
+
+    if (parsed.type === 'leave') {
+      if (parsed.senderId && parsed.senderId !== state.clientId) {
+        state.peers.delete(parsed.senderId);
+        state.peerCount = Math.max(1, state.peers.size);
+        updateStatusUi();
+        pushFeedMessage({
+          id: generateId(),
+          type: 'system',
+          text: `${parsed.sender || '另一台设备'} 离开了房间`,
+          ts: parsed.ts || new Date().toISOString(),
+        });
+      }
+      return;
+    }
+
     if (parsed.type === 'system') {
       pushFeedMessage({
         id: generateId(),
@@ -292,6 +414,11 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     }
 
     if (parsed.type === 'message') {
+      if (parsed.senderId && parsed.senderId !== state.clientId && !state.peers.has(parsed.senderId)) {
+        state.peers.set(parsed.senderId, parsed.sender || '访客');
+        state.peerCount = state.peers.size;
+        updateStatusUi();
+      }
       const isMine = parsed.senderId === state.clientId;
       pushFeedMessage({
         id: parsed.id || generateId(),
@@ -306,7 +433,6 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
       return;
     }
 
-    // Any arbitrary JSON frame from a custom WebSocket server
     pushFeedMessage({
       id: generateId(),
       type: 'message',
@@ -317,11 +443,34 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     });
   }
 
+  async function publishCloudEvent(obj) {
+    if (!state.mqtt || !state.cipher || !state.mqtt.ready) return false;
+    const plain = typeof obj === 'string' ? obj : JSON.stringify(obj);
+    const wire = await state.cipher.encrypt(plain);
+    recordFrame('out', plain);
+    return state.mqtt.publish(wire);
+  }
+
   function disconnect(silent = false) {
     if (state.heartbeatTimer) {
       window.clearInterval(state.heartbeatTimer);
       state.heartbeatTimer = null;
     }
+
+    if (state.mqtt) {
+      const client = state.mqtt;
+      if (client.ready && state.cipher) {
+        publishCloudEvent({
+          type: 'leave',
+          senderId: state.clientId,
+          sender: state.config.nickname,
+          ts: new Date().toISOString(),
+        }).catch(() => {});
+      }
+      state.mqtt = null;
+      client.close(true);
+    }
+
     if (state.ws) {
       const socket = state.ws;
       state.ws = null;
@@ -331,6 +480,7 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
         // ignore
       }
     }
+
     if (state.bc) {
       try {
         state.bc.postMessage({
@@ -350,7 +500,10 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     state.connecting = false;
     state.peerCount = 0;
     state.latencyMs = null;
-    state.localPeers.clear();
+    state.activeNodeLabel = '';
+    state.encrypted = false;
+    state.cipher = null;
+    state.peers.clear();
     updateStatusUi();
 
     if (wasActive && !silent) {
@@ -364,9 +517,108 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     }
   }
 
+  async function connectCloudRelay() {
+    state.connecting = true;
+    updateStatusUi();
+
+    const brokers = urlParams.broker
+      ? [{ name: '自定义中继节点', url: urlParams.broker }]
+      : PUBLIC_MQTT_BROKERS;
+
+    let cipher;
+    try {
+      cipher = await createRoomCipher(repoNamespace, state.config.room);
+    } catch (err) {
+      state.connecting = false;
+      updateStatusUi();
+      onToast(`初始化房间密钥失败：${err.message}`, 'error');
+      return;
+    }
+
+    state.cipher = cipher;
+    state.encrypted = cipher.encrypted;
+
+    let lastError = null;
+    for (const broker of brokers) {
+      if (!state.connecting) return; // cancelled by user
+      recordFrame('sys', `尝试连接 ${broker.name} (${broker.url})…`);
+
+      const client = new MqttWsClient({
+        url: broker.url,
+        clientId: `mv_${state.clientId}_${Math.random().toString(36).slice(2, 6)}`,
+        topic: cipher.topic,
+        onLog: (line) => recordFrame('sys', line),
+        onPong: (rtt) => {
+          state.latencyMs = rtt;
+          updateStatusUi();
+        },
+        onMessage: async (wirePayload) => {
+          try {
+            const plain = await cipher.decrypt(wirePayload);
+            handleIncomingPayload(plain);
+          } catch {
+            recordFrame('sys', '忽略了一条无法解密的外部报文');
+          }
+        },
+        onClose: (code) => {
+          if (state.mqtt !== client) return;
+          recordFrame('sys', `云端中继连接关闭 (code ${code})`);
+          disconnect(true);
+          pushFeedMessage({
+            id: generateId(),
+            type: 'system',
+            text: `云端中继已断开 (code ${code})，可重新点击「连接通道」`,
+            ts: new Date().toISOString(),
+          });
+        },
+      });
+
+      try {
+        await client.connect(7000);
+        if (!state.connecting) {
+          client.close(true);
+          return;
+        }
+        state.mqtt = client;
+        state.connecting = false;
+        state.connected = true;
+        state.activeNodeLabel = broker.name;
+        state.peers.clear();
+        state.peers.set(state.clientId, state.config.nickname);
+        state.peerCount = 1;
+        updateStatusUi();
+
+        pushFeedMessage({
+          id: generateId(),
+          type: 'system',
+          text: `已进入跨设备房间「${state.config.room}」（${broker.name}${cipher.encrypted ? '，端到端加密' : ''}）`,
+          ts: new Date().toISOString(),
+        });
+
+        await publishCloudEvent({
+          type: 'hello',
+          senderId: state.clientId,
+          sender: state.config.nickname,
+          ts: new Date().toISOString(),
+        });
+
+        onToast(`已连接房间「${state.config.room}」`, 'success');
+        return;
+      } catch (err) {
+        lastError = err;
+        recordFrame('sys', `${broker.name} 连接失败：${err.message}`);
+      }
+    }
+
+    state.connecting = false;
+    state.cipher = null;
+    updateStatusUi();
+    onToast(lastError?.message || '所有云端中继节点均连接失败，请检查网络后重试', 'error');
+  }
+
   function connectLocalChannel() {
     if (typeof BroadcastChannel === 'undefined') {
-      onToast('当前浏览器不支持 BroadcastChannel，请改用 WebSocket 模式', 'error');
+      onToast('当前浏览器不支持 BroadcastChannel，请使用云端公共中继模式', 'error');
       return;
     }
 
@@ -376,15 +628,15 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     state.connected = true;
     state.connecting = false;
     state.latencyMs = 1;
-    state.localPeers.clear();
-    state.localPeers.set(state.clientId, state.config.nickname);
+    state.peers.clear();
+    state.peers.set(state.clientId, state.config.nickname);
     state.peerCount = 1;
 
     recordFrame('sys', `已加入本机广播通道 ${channelName}`);
     pushFeedMessage({
       id: generateId(),
       type: 'system',
-      text: `已开启本机多标签通道「${state.config.room}」（再开一个本页面连接同房间即可互传）`,
+      text: `已开启本机多标签通道「${state.config.room}」（仅同浏览器内标签页互通）`,
       ts: new Date().toISOString(),
     });
 
@@ -393,8 +645,8 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
       if (!data || typeof data !== 'object') return;
 
       if (data.type === 'local-hello') {
-        state.localPeers.set(data.senderId, data.sender);
-        state.peerCount = state.localPeers.size;
+        state.peers.set(data.senderId, data.sender);
+        state.peerCount = state.peers.size;
         updateStatusUi();
         bc.postMessage({
           type: 'local-ack',
@@ -411,15 +663,15 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
       }
 
       if (data.type === 'local-ack') {
-        state.localPeers.set(data.senderId, data.sender);
-        state.peerCount = state.localPeers.size;
+        state.peers.set(data.senderId, data.sender);
+        state.peerCount = state.peers.size;
         updateStatusUi();
         return;
       }
 
       if (data.type === 'local-leave') {
-        state.localPeers.delete(data.senderId);
-        state.peerCount = Math.max(1, state.localPeers.size);
+        state.peers.delete(data.senderId);
+        state.peerCount = Math.max(1, state.peers.size);
         updateStatusUi();
         pushFeedMessage({
           id: generateId(),
@@ -464,7 +716,7 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
   function connectWebSocket() {
     const rawUrl = state.config.url;
     if (!rawUrl) {
-      onToast('请先填写 WebSocket 服务器地址（wss:// 或 ws://）', 'error');
+      onToast('请先填写自建 WebSocket 服务器地址（wss:// 或 ws://）', 'error');
       els.urlInput.focus();
       return;
     }
@@ -540,10 +792,24 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     });
   }
 
+  function connectCurrentMode() {
+    syncConfigFromInputs();
+    if (state.config.transport === 'cloud') {
+      connectCloudRelay();
+    } else if (state.config.transport === 'websocket') {
+      connectWebSocket();
+    } else {
+      connectLocalChannel();
+    }
+  }
+
   function sendPing() {
     if (!state.connected) return;
     const sentAt = performance.now();
-    if (state.config.transport === 'websocket' && state.ws?.readyState === WebSocket.OPEN) {
+    if (state.config.transport === 'cloud' && state.mqtt) {
+      state.mqtt.ping();
+      recordFrame('out', 'MQTT PINGREQ');
+    } else if (state.config.transport === 'websocket' && state.ws?.readyState === WebSocket.OPEN) {
       const payload = JSON.stringify({ type: 'ping', sentAt });
       state.ws.send(payload);
       recordFrame('out', payload);
@@ -556,7 +822,7 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     }
   }
 
-  function sendPayload({ text, title = '', url = '', raw = false }) {
+  async function sendPayload({ text, title = '', url = '', raw = false }) {
     if (!state.connected) {
       onToast('请先连接实时通道', 'error');
       return false;
@@ -565,18 +831,31 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     const cleanText = String(text ?? '').trim();
     if (!cleanText) return false;
 
-    const envelope = raw
-      ? cleanText
-      : JSON.stringify({
-          type: 'message',
-          id: generateId(),
-          senderId: state.clientId,
-          sender: state.config.nickname,
-          title,
-          url,
-          text: cleanText,
-          ts: new Date().toISOString(),
-        });
+    const msgObj = {
+      type: 'message',
+      id: generateId(),
+      senderId: state.clientId,
+      sender: state.config.nickname,
+      title,
+      url,
+      text: cleanText,
+      ts: new Date().toISOString(),
+    };
+
+    const envelope = raw ? cleanText : JSON.stringify(msgObj);
+
+    if (state.config.transport === 'cloud') {
+      const ok = await publishCloudEvent(envelope);
+      if (!ok) {
+        onToast('云端中继尚未就绪，请重新连接', 'error');
+        return false;
+      }
+      // Show optimistically immediately; incoming echo is deduplicated by msg.id
+      if (!raw) {
+        pushFeedMessage({ ...msgObj, isMine: true });
+      }
+      return true;
+    }
 
     if (state.config.transport === 'websocket') {
       if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
@@ -591,27 +870,40 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     if (state.config.transport === 'local' && state.bc) {
       recordFrame('out', envelope);
       state.bc.postMessage({ type: 'raw', payload: envelope });
-      // Echo locally so single-tab & multi-tab both see sent messages immediately
-      if (raw) {
-        pushFeedMessage({
-          id: generateId(),
-          type: 'message',
-          sender: state.config.nickname,
-          text: cleanText,
-          isMine: true,
-          ts: new Date().toISOString(),
-        });
-      } else {
-        const parsed = JSON.parse(envelope);
-        pushFeedMessage({
-          ...parsed,
-          isMine: true,
-        });
-      }
+      pushFeedMessage({
+        ...(raw
+          ? {
+              id: generateId(),
+              type: 'message',
+              sender: state.config.nickname,
+              text: cleanText,
+              ts: new Date().toISOString(),
+            }
+          : msgObj),
+        isMine: true,
+      });
       return true;
     }
 
     return false;
+  }
+
+  async function copyInviteLink() {
+    syncConfigFromInputs();
+    const shareUrl = new URL(window.location.href);
+    shareUrl.search = '';
+    shareUrl.searchParams.set('room', state.config.room);
+    if (state.config.transport === 'websocket' && state.config.url) {
+      shareUrl.searchParams.set('ws', state.config.url);
+    }
+    shareUrl.hash = 'socket';
+
+    try {
+      await navigator.clipboard.writeText(shareUrl.toString());
+      onToast(`已复制房间「${state.config.room}」邀请链接，发给好友打开即可互通`, 'success');
+    } catch {
+      onToast(`邀请链接：${shareUrl.toString()}`);
+    }
   }
 
   function switchTab(tab) {
@@ -635,22 +927,19 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
       syncConfigFromInputs();
     });
 
+    els.shareBtn.addEventListener('click', copyInviteLink);
+
     els.connectBtn.addEventListener('click', () => {
       if (state.connected || state.connecting) {
         disconnect();
         return;
       }
-      syncConfigFromInputs();
-      if (state.config.transport === 'websocket') {
-        connectWebSocket();
-      } else {
-        connectLocalChannel();
-      }
+      connectCurrentMode();
     });
 
     els.pingBtn.addEventListener('click', () => {
       sendPing();
-      onToast('已发送心跳探测');
+      onToast('已发送心跳测速');
     });
 
     els.clearBtn.addEventListener('click', () => {
@@ -663,10 +952,10 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
     els.tabFeedBtn.addEventListener('click', () => switchTab('feed'));
     els.tabFramesBtn.addEventListener('click', () => switchTab('frames'));
 
-    els.composerForm.addEventListener('submit', (event) => {
+    els.composerForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       const raw = !els.rawModeWrap.hidden && els.rawModeCheck.checked;
-      const sent = sendPayload({ text: els.composerInput.value, raw });
+      const sent = await sendPayload({ text: els.composerInput.value, raw });
       if (sent) {
         els.composerInput.value = '';
         els.composerInput.focus();
@@ -714,9 +1003,18 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
   renderMessages();
   renderFrames();
 
+  // Auto-connect when opened via shared invite link (?room=...#socket)
+  if (urlParams.room) {
+    window.setTimeout(() => {
+      if (!state.connected && !state.connecting) {
+        connectCurrentMode();
+      }
+    }, 80);
+  }
+
   return {
     isConnected: () => state.connected,
-    sendVaultItem(item) {
+    async sendVaultItem(item) {
       if (!state.connected) {
         onToast('请先在「实时传话筒」中连接通道', 'error');
         return false;
@@ -727,7 +1025,7 @@ export function createLiveSocketController({ onSaveToVault, onToast, onConnectio
         bodyParts.push(item.fields.map((f) => `${f.key}: ${f.value}`).join('\n'));
       }
       if (item.content?.trim()) bodyParts.push(item.content.trim());
-      const ok = sendPayload({
+      const ok = await sendPayload({
         title: item.title,
         url: item.url || '',
         text: bodyParts.join('\n\n') || item.url || item.title,
