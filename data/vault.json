@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "vaultTitle": "My Vault",
+  "updatedAt": "2026-12-28T01:40:00.000Z",
+  "items": [
+    {
+      "id": "welcome-guide",
+      "type": "note",
+      "title": "欢迎使用 My Vault 个人资料库",
+      "summary": "基于 GitHub Pages 与仓库 JSON 存储的个人知识与资料库，支持网页内直接增删改并提交回仓库。",
+      "content": "## 快速上手\n\n**My Vault** 直接把你的资料保存在仓库的 `data/vault.json` 文件中，无需单独购买服务器或数据库。\n\n### 如何开启网页直接保存？\n\n1. 点击左下角的 **GitHub 同步设置**。\n2. 前往 GitHub 创建一个 **Fine-grained Personal Access Token**：\n   - **Repository access**：仅选择 `my-vault` 仓库\n   - **Repository permissions**：将 `Contents` 设为 `Read and write`\n3. 将 Token 粘贴到设置窗口中并点击 **验证并保存**。\n4. 之后你在网页中的每一次新建、编辑、置顶和删除，都会自动生成一次 Git Commit 同步保存到 GitHub 仓库。\n\n### 快捷键\n\n- 按 `/` 快速聚焦搜索框\n- 按 `N` 新建一条资料\n- 按 `Esc` 关闭当前弹窗\n\n> 安全提醒：当前仓库为公开仓库（Public），仓库内的资料内容对互联网可见，请勿存放银行卡号、登录密码或私钥等机密信息。",
+      "url": "",
+      "fields": [],
+      "tags": ["使用指南", "GitHub"],
+      "pinned": true,
+      "createdAt": "2026-12-28T01:40:00.000Z",
+      "updatedAt": "2026-12-28T01:40:00.000Z"
+    },
+    {
+      "id": "github-pat-shortcut",
+      "type": "link",
+      "title": "创建 GitHub Fine-grained Token（仅授权本仓库）",
+      "summary": "官方入口：只需为 my-vault 仓库开启 Contents 的 Read and write 权限即可在网页内同步保存数据。",
+      "content": "建议为 Token 设置一个明确的名称（如 `my-vault-web`）和有效期，并且仅勾选 `2736141747/my-vault` 单个仓库，权限只开启 **Contents: Read and write**，做到最小权限隔离。",
+      "url": "https://github.com/settings/personal-access-tokens/new",
+      "fields": [],
+      "tags": ["GitHub", "工具", "配置"],
+      "pinned": true,
+      "createdAt": "2026-12-28T01:40:00.000Z",
+      "updatedAt": "2026-12-28T01:40:00.000Z"
+    },
+    {
+      "id": "vault-config-example",
+      "type": "record",
+      "title": "资料库存储结构说明（结构化条目示例）",
+      "summary": "适合记录参数清单、接口地址、读书/影视元信息、项目备忘等键值对数据，支持一键复制。",
+      "content": "结构化条目同时支持自定义「属性名 / 属性值」表格和补充备注，点击任意属性值右侧按钮即可复制到剪贴板。",
+      "url": "https://github.com/2736141747/my-vault",
+      "fields": [
+        { "key": "GitHub 仓库", "value": "2736141747/my-vault" },
+        { "key": "数据文件路径", "value": "data/vault.json" },
+        { "key": "同步分支", "value": "main" },
+        { "key": "托管方式", "value": "GitHub Pages（零构建静态部署）" }
+      ],
+      "tags": ["示例", "结构化数据"],
+      "pinned": false,
+      "createdAt": "2026-12-28T01:40:00.000Z",
+      "updatedAt": "2026-12-28T01:40:00.000Z"
+    }
+  ]
+}

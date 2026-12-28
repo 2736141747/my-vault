@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>My Vault · 个人资料库</title>
+  <meta name="description" content="基于 GitHub Pages 与仓库 JSON 的个人综合资料库，支持笔记、书签与结构化条目的检索、管理与在线同步。" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23B45309'/%3E%3Cpath d='M9 10.5A2.5 2.5 0 0 1 11.5 8h9A2.5 2.5 0 0 1 23 10.5v12.2a.8.8 0 0 1-1.3.6L16 18.8l-5.7 4.5a.8.8 0 0 1-1.3-.6V10.5Z' fill='%23FAF9F6'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="资料库导航">
+      <div class="sidebar-header">
+        <a class="brand" href="./" aria-label="My Vault 首页">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+              <path d="M9 7h6" />
+              <path d="M9 11h4" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-title">My Vault</span>
+            <span class="brand-subtitle">个人资料库</span>
+          </span>
+        </a>
+        <div class="sidebar-header-actions">
+          <button id="theme-toggle-btn" class="icon-btn" type="button" title="切换浅色 / 深色主题" aria-label="切换浅色或深色主题">
+            <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+          <button id="sidebar-close-btn" class="icon-btn mobile-only" type="button" aria-label="关闭侧边栏">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-cta">
+        <button id="new-item-btn" class="btn btn-primary btn-block" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span>新建资料</span>
+          <kbd class="kbd-hint">N</kbd>
+        </button>
+      </div>
+
+      <nav class="nav-section" aria-label="按类型筛选">
+        <p class="nav-heading">视图</p>
+        <ul class="nav-list" id="view-nav-list">
+          <li>
+            <button class="nav-item is-active" type="button" data-view="all">
+              <span class="nav-item-label">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+                全部资料
+              </span>
+              <span class="nav-count" data-count="all">0</span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-item" type="button" data-view="pinned">
+              <span class="nav-item-label">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                置顶收藏
+              </span>
+              <span class="nav-count" data-count="pinned">0</span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-item" type="button" data-view="note">
+              <span class="nav-item-label">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+                笔记文档
+              </span>
+              <span class="nav-count" data-count="note">0</span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-item" type="button" data-view="link">
+              <span class="nav-item-label">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                网址书签
+              </span>
+              <span class="nav-count" data-count="link">0</span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-item" type="button" data-view="record">
+              <span class="nav-item-label">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
+                结构化条目
+              </span>
+              <span class="nav-count" data-count="record">0</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <section class="nav-section nav-tags-section" aria-label="按标签筛选">
+        <div class="nav-heading-row">
+          <p class="nav-heading">标签</p>
+          <button id="clear-tag-btn" class="text-btn" type="button" hidden>清除</button>
+        </div>
+        <div id="tag-list" class="tag-cloud"></div>
+      </section>
+
+      <footer class="sync-panel" aria-label="GitHub 同步状态">
+        <div class="sync-status-row">
+          <span id="sync-dot" class="sync-dot is-readonly" aria-hidden="true"></span>
+          <div class="sync-meta">
+            <span id="sync-status-label" class="sync-status-label">只读 / 本地模式</span>
+            <span id="sync-repo-label" class="sync-repo-label">2736141747/my-vault</span>
+          </div>
+        </div>
+        <div class="sync-actions">
+          <button id="open-settings-btn" class="btn btn-secondary btn-sm" type="button">GitHub 设置</button>
+          <button id="pull-now-btn" class="btn btn-ghost btn-sm" type="button" title="从仓库拉取最新数据">刷新</button>
+        </div>
+      </footer>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebar-open-btn" class="icon-btn mobile-only" type="button" aria-label="打开侧边栏">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+          </button>
+          <div class="search-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="search-input" class="search-input" type="search" placeholder="搜索标题、内容、网址、字段或标签…" autocomplete="off" aria-label="搜索资料" />
+            <kbd class="kbd-hint search-kbd">/</kbd>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <label class="sr-only" for="sort-select">排序方式</label>
+          <select id="sort-select" class="select-input" aria-label="排序方式">
+            <option value="updated-desc">最近更新</option>
+            <option value="created-desc">最新创建</option>
+            <option value="title-asc">标题 A–Z</option>
+          </select>
+
+          <div class="segmented-control" role="group" aria-label="布局视图">
+            <button id="layout-grid-btn" class="segmented-btn is-active" type="button" title="卡片视图" aria-label="卡片视图" aria-pressed="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+            </button>
+            <button id="layout-list-btn" class="segmented-btn" type="button" title="列表视图" aria-label="列表视图" aria-pressed="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+            </button>
+          </div>
+
+          <button id="data-tools-btn" class="btn btn-secondary btn-sm" type="button">导入 / 导出</button>
+        </div>
+      </header>
+
+      <div id="unsynced-banner" class="notice-banner" hidden>
+        <div class="notice-banner-text">
+          <strong>有未同步到 GitHub 的本地变更</strong>
+          <span id="unsynced-banner-detail">当前修改暂存在浏览器本地。连接 GitHub Token 后即可一键提交回仓库。</span>
+        </div>
+        <div class="notice-banner-actions">
+          <button id="banner-sync-btn" class="btn btn-primary btn-sm" type="button">同步到 GitHub</button>
+          <button id="banner-discard-btn" class="btn btn-ghost btn-sm" type="button">丢弃本地变更</button>
+        </div>
+      </div>
+
+      <section class="content-header" aria-label="当前视图概览">
+        <div class="content-header-title">
+          <h1 id="view-heading">全部资料</h1>
+          <span id="result-count" class="result-count">0 条</span>
+        </div>
+        <div id="active-filters" class="active-filters" hidden></div>
+      </section>
+
+      <section id="items-container" class="items-grid" aria-live="polite" aria-label="资料列表"></section>
+
+      <section id="empty-state" class="empty-state" hidden>
+        <div class="empty-state-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+        </div>
+        <h2 id="empty-title">还没有符合条件的资料</h2>
+        <p id="empty-desc">点击下方按钮创建一条笔记、书签或结构化数据条目。</p>
+        <div class="empty-actions">
+          <button id="empty-create-btn" class="btn btn-primary" type="button">新建资料</button>
+          <button id="empty-reset-btn" class="btn btn-secondary" type="button" hidden>重置筛选</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Detail / Reader Dialog -->
+  <dialog id="detail-dialog" class="modal modal-lg" aria-labelledby="detail-title">
+    <div class="modal-header">
+      <div class="detail-badges">
+        <span id="detail-type-badge" class="type-badge"></span>
+        <span id="detail-pin-badge" class="pin-badge" hidden>已置顶</span>
+      </div>
+      <div class="modal-header-actions">
+        <button id="detail-pin-btn" class="btn btn-ghost btn-sm" type="button">置顶</button>
+        <button id="detail-edit-btn" class="btn btn-secondary btn-sm" type="button">编辑</button>
+        <button id="detail-delete-btn" class="btn btn-danger-ghost btn-sm" type="button">删除</button>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="关闭窗口">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="modal-body detail-body">
+      <h2 id="detail-title" class="detail-title"></h2>
+      <p id="detail-summary" class="detail-summary" hidden></p>
+
+      <div id="detail-url-box" class="detail-url-box" hidden>
+        <a id="detail-url-link" class="detail-url-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+        <button id="detail-copy-url-btn" class="btn btn-ghost btn-xs" type="button">复制链接</button>
+      </div>
+
+      <div id="detail-fields-wrap" class="detail-fields-wrap" hidden>
+        <h3 class="detail-section-label">结构化字段</h3>
+        <dl id="detail-fields-list" class="detail-fields-list"></dl>
+      </div>
+
+      <div id="detail-content-wrap" class="detail-content-wrap" hidden>
+        <h3 class="detail-section-label">正文 / 备注</h3>
+        <article id="detail-content" class="markdown-body"></article>
+      </div>
+
+      <div id="detail-tags" class="card-tags detail-tags"></div>
+    </div>
+    <div class="modal-footer detail-footer">
+      <span id="detail-timestamps" class="detail-timestamps"></span>
+      <button class="btn btn-secondary btn-sm" type="button" data-close-dialog>关闭</button>
+    </div>
+  </dialog>
+
+  <!-- Create / Edit Item Dialog -->
+  <dialog id="editor-dialog" class="modal modal-lg" aria-labelledby="editor-heading">
+    <form id="editor-form" method="dialog" novalidate>
+      <div class="modal-header">
+        <h2 id="editor-heading" class="modal-title">新建资料</h2>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="关闭窗口">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body form-stack">
+        <input id="item-id" type="hidden" />
+
+        <div class="form-row-inline">
+          <fieldset class="type-selector">
+            <legend class="form-label">资料类型</legend>
+            <div class="type-radio-group">
+              <label class="type-radio">
+                <input type="radio" name="itemType" value="note" checked />
+                <span>笔记文档</span>
+              </label>
+              <label class="type-radio">
+                <input type="radio" name="itemType" value="link" />
+                <span>网址书签</span>
+              </label>
+              <label class="type-radio">
+                <input type="radio" name="itemType" value="record" />
+                <span>结构化条目</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <label class="checkbox-toggle">
+            <input id="item-pinned" type="checkbox" />
+            <span>置顶此资料</span>
+          </label>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="item-title">标题 <span class="required-mark">*</span></label>
+          <input id="item-title" class="text-input" type="text" required maxlength="160" placeholder="输入清晰简洁的标题…" />
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="item-summary">简介（可选）</label>
+          <input id="item-summary" class="text-input" type="text" maxlength="280" placeholder="一句话概括这条资料的用途，便于列表浏览" />
+        </div>
+
+        <div id="url-field-group" class="form-field">
+          <label class="form-label" for="item-url">关联链接（可选）</label>
+          <input id="item-url" class="text-input" type="url" placeholder="https://example.com" />
+        </div>
+
+        <div id="fields-editor-group" class="form-field">
+          <div class="form-label-row">
+            <label class="form-label">结构化字段（键 / 值）</label>
+            <button id="add-kv-btn" class="btn btn-ghost btn-xs" type="button">+ 添加字段</button>
+          </div>
+          <div id="kv-rows" class="kv-rows"></div>
+        </div>
+
+        <div class="form-field">
+          <div class="form-label-row">
+            <label class="form-label" for="item-content">正文内容（支持 Markdown）</label>
+            <span class="field-hint">支持标题、粗体、列表、代码块、引用和链接</span>
+          </div>
+          <textarea id="item-content" class="textarea-input" rows="8" placeholder="记录详细笔记、步骤、代码片段或资料说明…"></textarea>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="item-tags">标签（用逗号或空格分隔）</label>
+          <input id="item-tags" class="text-input" type="text" placeholder="例如：学习, 工具, 前端" />
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span id="editor-save-hint" class="footer-hint"></span>
+        <div class="modal-footer-actions">
+          <button class="btn btn-ghost" type="button" data-close-dialog>取消</button>
+          <button id="editor-submit-btn" class="btn btn-primary" type="submit">保存资料</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- GitHub Sync Settings Dialog -->
+  <dialog id="settings-dialog" class="modal" aria-labelledby="settings-heading">
+    <form id="settings-form" method="dialog" novalidate>
+      <div class="modal-header">
+        <h2 id="settings-heading" class="modal-title">GitHub 同步设置</h2>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="关闭窗口">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body form-stack">
+        <div class="callout-info">
+          <p><strong>工作原理：</strong>Token 仅保存在当前浏览器中，不会上传到仓库。配置后，每次增删改都会通过 GitHub API 直接更新仓库中的 JSON 文件。</p>
+          <p class="callout-sub">公开仓库数据对所有人可见，请勿存放敏感密码或密钥。<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">创建 Fine-grained Token →</a></p>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label class="form-label" for="cfg-owner">仓库所有者</label>
+            <input id="cfg-owner" class="text-input" type="text" required />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="cfg-repo">仓库名称</label>
+            <input id="cfg-repo" class="text-input" type="text" required />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label class="form-label" for="cfg-branch">分支</label>
+            <input id="cfg-branch" class="text-input" type="text" required />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="cfg-path">数据文件路径</label>
+            <input id="cfg-path" class="text-input" type="text" required />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="cfg-token">GitHub Personal Access Token</label>
+          <input id="cfg-token" class="text-input" type="password" autocomplete="off" placeholder="github_pat_...（留空则仅只读/本地保存）" />
+          <span class="field-hint">仅需为该仓库授予 <code>Contents: Read and write</code> 权限。</span>
+        </div>
+
+        <label class="checkbox-toggle">
+          <input id="cfg-session-only" type="checkbox" />
+          <span>仅在当前会话保存 Token（关闭标签页后自动清除，适合公共电脑）</span>
+        </label>
+
+        <div id="settings-test-result" class="status-feedback" hidden></div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="clear-token-btn" class="btn btn-danger-ghost btn-sm" type="button">清除 Token</button>
+        <div class="modal-footer-actions">
+          <button class="btn btn-ghost" type="button" data-close-dialog>取消</button>
+          <button id="settings-save-btn" class="btn btn-primary" type="submit">验证并保存</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Data Import / Export Dialog -->
+  <dialog id="data-dialog" class="modal" aria-labelledby="data-heading">
+    <div class="modal-header">
+      <h2 id="data-heading" class="modal-title">数据导入与导出</h2>
+      <button class="icon-btn" type="button" data-close-dialog aria-label="关闭窗口">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="modal-body form-stack">
+      <div class="data-action-group">
+        <h3 class="detail-section-label">导出备份</h3>
+        <p class="field-hint">随时导出完整 JSON 备份（可直接覆盖仓库的 <code>data/vault.json</code>），或导出为表格 CSV 文件。</p>
+        <div class="button-row">
+          <button id="export-json-btn" class="btn btn-secondary" type="button">下载 JSON</button>
+          <button id="export-csv-btn" class="btn btn-secondary" type="button">下载 CSV</button>
+          <button id="copy-json-btn" class="btn btn-ghost" type="button">复制 JSON</button>
+        </div>
+      </div>
+
+      <hr class="divider" />
+
+      <div class="data-action-group">
+        <h3 class="detail-section-label">导入 JSON 数据</h3>
+        <p class="field-hint">支持导入之前导出的 <code>vault.json</code> 文件，可选择合并或替换当前资料。</p>
+        <div class="import-controls">
+          <input id="import-file-input" class="file-input" type="file" accept="application/json,.json" />
+          <div class="import-mode-row">
+            <label class="radio-inline">
+              <input type="radio" name="importMode" value="merge" checked />
+              <span>合并（保留现有条目并按 ID 更新）</span>
+            </label>
+            <label class="radio-inline">
+              <input type="radio" name="importMode" value="replace" />
+              <span>替换全部资料</span>
+            </label>
+          </div>
+          <button id="run-import-btn" class="btn btn-primary btn-sm" type="button">执行导入</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <span class="footer-hint">导出文件绝不包含 GitHub Token。</span>
+      <button class="btn btn-secondary btn-sm" type="button" data-close-dialog>完成</button>
+    </div>
+  </dialog>
+
+  <!-- Delete Confirm Dialog -->
+  <dialog id="confirm-dialog" class="modal modal-sm" aria-labelledby="confirm-heading">
+    <div class="modal-header">
+      <h2 id="confirm-heading" class="modal-title">确认删除</h2>
+      <button class="icon-btn" type="button" data-close-dialog aria-label="关闭窗口">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p id="confirm-message" class="confirm-message">确定要删除这条资料吗？此操作无法撤销。</p>
+    </div>
+    <div class="modal-footer">
+      <span></span>
+      <div class="modal-footer-actions">
+        <button class="btn btn-ghost" type="button" data-close-dialog>取消</button>
+        <button id="confirm-ok-btn" class="btn btn-danger" type="button">确认删除</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
