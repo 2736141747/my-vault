@@ -1,5 +1,5 @@
 import { escapeHtml, isSafeUrl, renderMarkdown, stripMarkdown } from './markdown.js';
-import { createLiveSocketController } from './live-socket.js';
+import { createLiveSocketController, shouldAutoOpenSocketView } from './live-socket.js';
 import {
   clearLocalDraft,
   clearToken,
@@ -203,12 +203,17 @@ async function saveRelayMessageToVault(msg) {
 async function init() {
   initTheme();
   applyLayoutButtons();
+  if (shouldAutoOpenSocketView()) {
+    state.activeView = 'socket';
+  }
   liveSocket = createLiveSocketController({
+    repoNamespace: `${state.config.owner}/${state.config.repo}`,
     onSaveToVault: saveRelayMessageToVault,
     onToast: showToast,
     onConnectionChange: (connected) => {
       els.detailRelayBtn.hidden = !connected;
     },
+    isSocketViewActive: () => state.activeView === 'socket',
   });
   bindEvents();
   updateSyncUi();
