@@ -340,6 +340,7 @@ function updateSyncUi() {
 
 function renderAll() {
   const isSocketView = state.activeView === 'socket';
+  document.body.classList.toggle('is-socket-view', isSocketView);
   els.vaultWorkspace.hidden = isSocketView;
   els.socketWorkspace.hidden = !isSocketView;
   updateSyncUi();
@@ -475,10 +476,10 @@ function renderItems() {
   }
 
   els.emptyState.hidden = true;
-  els.itemsContainer.innerHTML = items.map(renderItemCard).join('');
+  els.itemsContainer.innerHTML = items.map((item, idx) => renderItemCard(item, idx)).join('');
 }
 
-function renderItemCard(item) {
+function renderItemCard(item, index = 0) {
   const meta = TYPE_META[item.type] || TYPE_META.note;
   const excerpt = item.summary || stripMarkdown(item.content);
   const safeHref = isSafeUrl(item.url) ? item.url : '';
@@ -518,11 +519,11 @@ function renderItemCard(item) {
     .map((t) => `<span class="card-tag">#${escapeHtml(t)}</span>`)
     .join('');
 
-  return `<article class="item-card" tabindex="0" role="button" data-open-item="${escapeHtml(item.id)}" aria-label="查看 ${escapeHtml(item.title)}">
+  return `<article class="item-card" style="--stagger:${index}" tabindex="0" role="button" data-open-item="${escapeHtml(item.id)}" aria-label="查看 ${escapeHtml(item.title)}">
     <div class="item-card-top">
-      <div class="item-card-badges">
-        <span class="type-badge ${meta.badgeClass}">${meta.label}</span>
-        ${item.pinned ? '<span class="pin-badge">置顶</span>' : ''}
+      <div class="item-card-meta">
+        <span class="meta-kind">${meta.label}</span>
+        ${item.pinned ? '<span class="meta-dot" aria-hidden="true">·</span><span class="meta-pinned">已置顶</span>' : ''}
       </div>
       <div class="item-card-actions" data-stop-card-open>
         <button class="icon-btn" type="button" data-quick-pin="${escapeHtml(item.id)}" title="${item.pinned ? '取消置顶' : '置顶'}" aria-label="${item.pinned ? '取消置顶' : '置顶'}">
@@ -557,7 +558,6 @@ function openDetailDialog(itemId) {
 
   const meta = TYPE_META[item.type] || TYPE_META.note;
   els.detailTypeBadge.textContent = meta.label;
-  els.detailTypeBadge.className = `type-badge ${meta.badgeClass}`;
   els.detailPinBadge.hidden = !item.pinned;
   els.detailPinBtn.textContent = item.pinned ? '取消置顶' : '置顶';
 
